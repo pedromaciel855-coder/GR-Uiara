@@ -604,13 +604,20 @@ select.inp{cursor:pointer}
 <div class="view" id="v-consultar">
   <div class="cons-wrap">
     <div class="cons-bar">
-      <input class="fi fi-search" id="cons-busca" placeholder="Buscar SKU…" oninput="renderCons()">
+      <input class="fi fi-search" id="cons-busca" placeholder="Buscar SKU…" oninput="buscarCons()">
+      <select class="fi" id="cons-sit" onchange="renderCons()">
+        <option value="">Ocupados e vazios</option>
+        <option value="ocupado">Só ocupados</option>
+        <option value="vazio">Só vazios</option>
+      </select>
       <select class="fi" id="cons-rua" onchange="renderCons()">
         <option value="">Todas as ruas</option>
-        <option value="__custom__">★ Manuais / Importados</option>
+        <option value="__custom__">★ Editados à mão</option>
       </select>
       <button class="btn btn-primary btn-sm" onclick="openAddAddr('')" style="flex-shrink:0">+ Novo SKU</button>
     </div>
+    <style>@media(max-width:540px){#v-consultar .tbl{min-width:0}#v-consultar .tbl th:nth-child(2),#v-consultar .tbl td:nth-child(2){display:none}#v-consultar .tbl th,#v-consultar .tbl td{padding-left:7px;padding-right:7px}#v-consultar .addr-pill{flex-wrap:wrap;row-gap:4px}}</style>
+    <div id="cons-resumo"style="font-size:12px;font-weight:600;color:var(--fg2);margin:0 0 8px"></div>
     <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>SKU</th><th>Descrição</th><th>Endereço</th><th></th></tr></thead>
       <tbody id="tbody-cons"></tbody>
@@ -749,10 +756,30 @@ function parseAddr(val){const p=val.split('|');return{rua:p[0]||'—',rack:p[1]|
 function formatFullAddr(a){return `${a.rua} · Rack ${a.rack} · L${a.linha}${a.coluna}`;}
 function isPending(sku){return getPendentes().some(p=>p.sku===sku);}
 function escH(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function chaveEndereco(val){return val.toUpperCase().split('|').map(p=>p.trim().replace(/^0+(?=\d)/,'')).join('|');}
+const ORDEM=new Intl.Collator('pt-BR',{numeric:true});
+// Cada linha é [sku, endereço, origem]; sku vazio = posição livre
+function getPosicoes(){
+  const imp=getImport(),custom=getCustom(),removed=new Set(getRemoved());
+  const mapa=new Map();
+  const posicao=val=>{const k=chaveEndereco(val);if(!mapa.has(k))mapa.set(k,{val,ocupantes:new Map()});return mapa.get(k);};
+  const planilha=imp?(imp.posicoes||Object.entries(imp.data).map(([sku,val])=>[val,sku])):[];
+  for(const [val,sku] of planilha){
+    const p=posicao(val);
+    if(sku&&!custom[sku]&&!removed.has(sku))p.ocupantes.set(sku,'import');
+  }
+  for(const [sku,val] of Object.entries(custom))if(!removed.has(sku))posicao(val).ocupantes.set(sku,'custom');
+  const rows=[];
+  for(const {val,ocupantes} of mapa.values()){
+    if(!ocupantes.size)rows.push(['',val,'vazio']);
+    else ocupantes.forEach((src,sku)=>rows.push([sku,val,src]));
+  }
+  return rows.sort((a,b)=>ORDEM.compare(a[1],b[1]));
+}
 function getRuasDisponiveis(){
   const ruas=new Set();
-  getLinhasAtuais().forEach(([,addr])=>{const r=addr.split('|')[0];if(r)ruas.add(r);});
-  return Array.from(ruas).sort();
+  getPosicoes().forEach(([,addr])=>{const r=addr.split('|')[0];if(r)ruas.add(r);});
+  return Array.from(ruas).sort(ORDEM.compare);
 }
 function populateRuaDropdown(id){
   const sel=document.getElementById(id);if(!sel)return;
@@ -762,7 +789,7 @@ function populateRuaDropdown(id){
   if(id==='cons-rua'){
     sel.add(new Option('Todas as ruas',''));
     ruas.forEach(r=>sel.add(new Option(r,r)));
-    sel.add(new Option('★ Manuais / Importados','__custom__'));
+    sel.add(new Option('★ Editados à mão','__custom__'));
   } else {
     sel.add(new Option('Selecione…',''));
     ruas.forEach(r=>sel.add(new Option(r,r)));
@@ -951,7 +978,7 @@ function startImport(file){
         const ws=wb.Sheets[wb.SheetNames[0]];
         const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
         document.getElementById('imp-prog-bar').style.width='80%';
-        const lookup={};let totalRows=0,skipped=0;
+        const lookup={},posicoes=[],vistas=new Set();let totalRows=0,skipped=0;
         for(let i=1;i<rows.length;i++){
           const row=rows[i];
           const station=row[0]?String(row[0]).trim():'';
@@ -960,10 +987,12 @@ function startImport(file){
           const col=row[4]?String(row[4]).trim():'';
           const skuRaw=row[5];
           const sku=skuRaw!==''?String(typeof skuRaw==='number'?Math.round(skuRaw):skuRaw).trim():'';
-          if(!sku){skipped++;continue;}
-          if(!station&&!rack&&!linha&&!col){skipped++;continue;}
+          if(!station&&!rack&&!linha&&!col){if(sku)skipped++;continue;}
+          const val=`${station}|${rack}|${linha}|${col}`;
+          if(station&&!vistas.has(val+'~'+sku)){vistas.add(val+'~'+sku);posicoes.push([val,sku]);}
+          if(!sku)continue;
           totalRows++;
-          if(!lookup[sku]) lookup[sku]=`${station}|${rack}|${linha}|${col}`;
+          if(!lookup[sku]) lookup[sku]=val;
         }
         const count=Object.keys(lookup).length;
         const cancelar=()=>document.getElementById('imp-progress').classList.remove('visible');
@@ -971,7 +1000,9 @@ function startImport(file){
         const manuais=Object.keys(getCustom()).length;
         if((getImport()||manuais||getPendentes().length)&&!confirm(`A planilha "${file.name}" vai substituir todos os dados atuais, inclusive ${manuais} endereço(s) feito(s) à mão e a fila de pendentes. Continuar?`)){cancelar();return;}
         ['grloc_uiara_custom','grloc_uiara_pend','grloc_uiara_removed'].forEach(k=>localStorage.removeItem(k));
-        saveImport({data:lookup,importedAt:new Date().toLocaleString('pt-BR'),count,filename:file.name,totalRows});
+        saveImport({data:lookup,posicoes,importedAt:new Date().toLocaleString('pt-BR'),count,filename:file.name,totalRows});
+        const vazias=getPosicoes().filter(r=>!r[0]).length;
+        document.getElementById('cons-sit').value='';
         recentSearches=[];renderRecent();updatePendBadge();
         document.getElementById('result-card').innerHTML=CARD_VAZIO;
         document.getElementById('cons-busca').value='';document.getElementById('cons-rua').value='';
@@ -984,7 +1015,10 @@ function startImport(file){
           document.getElementById('imp-stat-total').textContent=count.toLocaleString('pt-BR');
           document.getElementById('imp-stat-rows').textContent=totalRows.toLocaleString('pt-BR');
           document.getElementById('imp-stat-date').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-          if(skipped>0){const w=document.getElementById('imp-warning');w.textContent=skipped+' linhas ignoradas (sem SKU)';w.classList.add('visible');}
+          const avisos=[];
+          if(vazias)avisos.push(vazias.toLocaleString('pt-BR')+' posições vazias na linha de separação');
+          if(skipped)avisos.push(skipped+' linhas ignoradas (SKU sem endereço)');
+          if(avisos.length){const w=document.getElementById('imp-warning');w.textContent=avisos.join(' · ');w.classList.add('visible');}
           renderImportStatus();updateHeaderDs();
           toast(count.toLocaleString('pt-BR')+' SKUs importados','ok');
         },300);
@@ -1002,8 +1036,9 @@ function renderImportStatus(){
   if(imp){
     impRow.style.display='flex';
     document.getElementById('imp-status-import-label').textContent=imp.filename||'Planilha importada';
-    const removed=new Set(getRemoved());
-    document.getElementById('imp-status-import-val').textContent=Object.keys(imp.data).filter(s=>!removed.has(s)).length.toLocaleString('pt-BR')+' SKUs';
+    const linhas=getPosicoes(),n=v=>v.toLocaleString('pt-BR');
+    document.getElementById('imp-status-import-val').textContent=
+      `${n(new Set(linhas.filter(r=>r[0]).map(r=>r[0])).size)} SKUs · ${n(getRuasDisponiveis().length)} ruas · ${n(linhas.filter(r=>!r[0]).length)} vazias`;
     clearWrap.style.display='block';
   }else{impRow.style.display='none';clearWrap.style.display='none';}
   const custom=getCustom(),customCount=Object.keys(custom).length;
@@ -1036,40 +1071,66 @@ function renderCons(){
   populateRuaDropdown('cons-rua');
   const q=(document.getElementById('cons-busca')?.value||'').trim().toUpperCase();
   const rua=document.getElementById('cons-rua')?.value||'';
-  let rows=getLinhasAtuais()
-    .filter(([,val,src])=>rua==='__custom__'?src!=='base':!rua||val.split('|')[0]===rua)
-    .map(([sku,val,src])=>{const a=val.split('|');return [sku,a[0],a[1],a[2],a[3],src];});
-  if(q)rows=rows.filter(r=>r[0].includes(q)||(CATALOG[r[0]]||'').toUpperCase().includes(q)||r[1]?.toUpperCase().includes(q));
+  const sit=document.getElementById('cons-sit').value;
+  let rows=getPosicoes().filter(([,val,src])=>rua==='__custom__'?src==='custom':!rua||val.split('|')[0]===rua);
+  if(q)rows=rows.filter(([sku,val])=>sku.includes(q)||(CATALOG[sku]||'').toUpperCase().includes(q)||val.split('|')[0].toUpperCase().includes(q));
+  const ocupadas=rows.filter(r=>r[0]),vazias=rows.length-ocupadas.length,n=v=>v.toLocaleString('pt-BR');
+  const imp=getImport();
+  document.getElementById('cons-resumo').textContent=
+    `${n(new Set(ocupadas.map(r=>r[0])).size)} SKUs alocados em ${n(ocupadas.length)} posições · ${n(vazias)} vazias`+
+    (imp&&!imp.posicoes?' · Importe a planilha novamente para ver os espaços vazios':'');
+  if(sit)rows=rows.filter(r=>(sit==='vazio')===!r[0]);
   const tbody=document.getElementById('tbody-cons');
   if(!rows.length){tbody.innerHTML=`<tr><td colspan="4" style="text-align:center;padding:28px;color:var(--fg2)">Nenhum resultado</td></tr>`;return;}
-  const show=rows.slice(0,300);
-  tbody.innerHTML=show.map(([sku,rua,rack,linha,coluna,src])=>{
-    const srcTag=src==='custom'?'<span style="font-size:10px;font-weight:700;color:var(--custom)">★</span> ':src==='import'?'<span style="font-size:10px;font-weight:700;color:var(--import)">↑</span> ':'';
-    const pClass=src==='custom'?'p-custom':src==='import'?'p-import':'p-rua';
-    const descTxt=CATALOG[sku]||'';
-    return `<tr onclick="document.getElementById('scan-inp').value='${escH(sku)}';setView('localizar');doLookup('${escH(sku)}')">
+  tbody.innerHTML=rows.map(([sku,val,src])=>{
+    const [rua,rack,linha,coluna]=val.split('|');
+    const pClass=src==='custom'?'p-custom':src==='vazio'?'p-rua':'p-import';
+    const pill=`<td><div class="addr-pill"><span class="${pClass}">${escH(rua)}</span><span class="p-rk">Rack ${escH(rack)}</span><span class="p-ln">L${escH(linha)}</span><span class="p-col">${escH(coluna)}</span></div></td>`;
+    if(!sku)return `<tr style="background:rgba(4,120,87,.08)" data-end="${escH(val)}" onclick="openAddAddr('',this.dataset.end)">
+      <td style="font-size:11px;font-weight:800;color:var(--linha-color)">VAZIO</td>
+      <td></td>${pill}
+      <td><button class="btn btn-ghost btn-sm">+ Alocar</button></td></tr>`;
+    const srcTag=src==='custom'?'<span style="font-size:10px;font-weight:700;color:var(--custom)">★</span> ':'<span style="font-size:10px;font-weight:700;color:var(--import)">↑</span> ';
+    return `<tr data-sku="${escH(sku)}" data-end="${escH(val)}" onclick="verSku(this.dataset.sku)">
       <td class="mono">${escH(sku)}</td>
-      <td style="font-size:12px;color:var(--fg2);max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${srcTag}${escH(descTxt)}</td>
-      <td><div class="addr-pill"><span class="${pClass}">${escH(rua)}</span><span class="p-rk">Rack ${escH(rack)}</span><span class="p-ln">L${escH(linha)}</span><span class="p-col">${escH(coluna)}</span></div></td>
-      <td><button class="btn btn-ghost btn-sm" data-sku="${escH(sku)}" onclick="event.stopPropagation();editarSku(this.dataset.sku)">✏</button></td>
-    </tr>`;
+      <td style="font-size:12px;color:var(--fg2);max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${srcTag}${escH(CATALOG[sku]||'')}</td>${pill}
+      <td><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();const d=this.closest('tr').dataset;editarSku(d.sku,d.end)">✏</button></td></tr>`;
   }).join('');
-  if(rows.length>300)tbody.innerHTML+=`<tr><td colspan="4" style="text-align:center;padding:10px;color:var(--fg3);font-size:12px">Mostrando 300 de ${rows.length} — refine a busca</td></tr>`;
 }
+let buscaTimeout=null;
+function buscarCons(){clearTimeout(buscaTimeout);buscaTimeout=setTimeout(renderCons,200);}
+function verSku(sku){document.getElementById('scan-inp').value=sku;setView('localizar');doLookup(sku);}
 
-let _currentEditSku=null;
-function editarSku(sku){openAddAddr(sku,fullLookup(sku)?.val);}
+let _currentEditSku=null,_editEnd=null,_alocandoVaga=false;
+function ocupacoes(sku){return getPosicoes().filter(r=>r[0]===sku).length;}
+// Acrescenta ou libera uma posição do SKU sem mexer nas outras dele
+function mudarPosicao(sku,sai,entra){
+  const imp=getImport();
+  if(sai){const k=chaveEndereco(sai);imp.posicoes=imp.posicoes.map(([v,s])=>s===sku&&chaveEndereco(v)===k?[v,'']:[v,s]);}
+  if(entra)imp.posicoes.push([entra,sku]);
+  imp.data[sku]=entra||imp.posicoes.find(p=>p[1]===sku)[0];
+  saveImport(imp);
+}
+const daPlanilha=sku=>!!getImport()?.posicoes&&!getCustom()[sku]&&!getRemoved().includes(sku);
+function editarSku(sku,end){openAddAddr(sku,end||fullLookup(sku)?.val);}
 function excluirSku(){
   const sku=_currentEditSku;
-  if(!sku||!confirm('Excluir o SKU '+sku+'?'))return;
-  const c=getCustom(); delete c[sku]; saveCustom(c);
-  saveRemoved([...new Set([...getRemoved(),sku])]);
-  closeModal('mod-addr'); toast('SKU '+sku+' excluído','warn');
+  if(!sku)return;
+  const total=ocupacoes(sku),soEsta=total>1&&daPlanilha(sku);
+  if(!confirm(soEsta?`Liberar só esta posição? O SKU ${sku} continua nas outras ${total-1}.`:`Excluir o SKU ${sku}?`))return;
+  if(soEsta)mudarPosicao(sku,_editEnd,null);
+  else{
+    const c=getCustom(); delete c[sku]; saveCustom(c);
+    saveRemoved([...new Set([...getRemoved(),sku])]);
+  }
+  closeModal('mod-addr'); toast(soEsta?'Posição liberada':'SKU '+sku+' excluído','warn');
   renderImportStatus(); updateHeaderDs(); renderCons(); doLookup(sku);
 }
 function openAddAddr(sku,currentVal){
   _currentEditSku=sku;
-  document.getElementById('ma-excluir').style.display=currentVal?'':'none';
+  document.getElementById('ma-excluir').style.display=sku&&currentVal?'':'none';
+  _alocandoVaga=!sku&&!!currentVal;
+  _editEnd=currentVal;
   const skuField=document.getElementById('ma-sku');
   skuField.value=sku;
   if(sku){
@@ -1082,7 +1143,7 @@ function openAddAddr(sku,currentVal){
     skuField.style.fontWeight='600';
     skuField.placeholder='Digite o código SKU…';
   }
-  document.getElementById('mod-addr-title').textContent=currentVal?'✏ Editar endereço':(sku?'📍 Adicionar endereço':'➕ Cadastrar novo SKU');
+  document.getElementById('mod-addr-title').textContent=sku?(currentVal?'✏ Editar endereço':'📍 Adicionar endereço'):(currentVal?'📍 Alocar SKU nesta posição':'➕ Cadastrar novo SKU');
   populateRuaDropdown('ma-rua');
   if(currentVal){
     const p=currentVal.split('|');
@@ -1110,7 +1171,7 @@ function salvarEndereco(){
   let sku=_currentEditSku;
   const isNew=!sku;
   if(isNew){
-    sku=document.getElementById('ma-sku').value.trim().toUpperCase();
+    sku=normalizeBarcode(document.getElementById('ma-sku').value.trim().toUpperCase());
     if(!sku){toast('Informe o código SKU','err');document.getElementById('ma-sku').focus();return;}
   }
   let rua=document.getElementById('ma-rua').value;
@@ -1119,14 +1180,26 @@ function salvarEndereco(){
   const linha=document.getElementById('ma-linha').value.trim();
   const coluna=document.getElementById('ma-coluna').value.trim().toUpperCase();
   if(!rua||!rack||!linha||!coluna){toast('Preencha todos os campos','err');return;}
-  const c=getCustom(); c[sku]=`${rua}|${rack}|${linha}|${coluna}`;
-  saveCustom(c);
+  const novo=`${rua}|${rack}|${linha}|${coluna}`;
+  const atual=isNew&&fullLookup(sku),onde=v=>formatFullAddr(parseAddr(v));
+  const mesmo=atual&&chaveEndereco(atual.val)===chaveEndereco(novo);
+  let somar=false,soEsta=false;
+  if(atual&&!mesmo){
+    somar=daPlanilha(sku);
+    if(!confirm(`O SKU ${sku} já está em ${onde(atual.val)}. ${somar?'Colocar também em':'Mover para'} ${onde(novo)}?`))return;
+  }else if(!isNew&&_editEnd){
+    soEsta=daPlanilha(sku)&&ocupacoes(sku)>1;
+  }
+  if(somar)mudarPosicao(sku,null,novo);
+  else if(soEsta)mudarPosicao(sku,_editEnd,novo);
+  else{const c=getCustom(); c[sku]=novo; saveCustom(c);}
   saveRemoved(getRemoved().filter(s=>s!==sku));
   savePendentes(getPendentes().filter(x=>x.sku!==sku));
   renderImportStatus(); updateHeaderDs();
   updatePendBadge(); closeModal('mod-addr'); toast('Endereço salvo','ok');
-  if(isNew) setView('localizar');
-  document.getElementById('scan-inp').value=sku; doLookup(sku); renderCons();
+  if(isNew&&!_alocandoVaga) setView('localizar');
+  if(!_alocandoVaga){document.getElementById('scan-inp').value=sku; doLookup(sku);}
+  renderCons();
   if(document.getElementById('v-pendentes').classList.contains('active')) renderPendentes();
 }
 function closeModal(id){document.getElementById(id).hidden=true;}
