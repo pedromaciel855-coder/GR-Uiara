@@ -1,9 +1,6 @@
-const CACHE = 'gr-uiara-v2';
+const CACHE = 'gr-uiara-v1';
 const ARQUIVOS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-  'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js',
-  'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js',
-  'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js'];
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())

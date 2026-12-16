@@ -279,7 +279,6 @@ body{
 </head><body>
 <title>GR LogiTrack - Uiara</title>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#122240"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
-<script>window.GR_VD='uiara';</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap">
@@ -572,7 +571,6 @@ select.inp{cursor:pointer}
   <div class="hdr-ds" id="hdr-ds">
     <div class="ds-dot base" id="ds-dot"></div>
     <div class="ds-label" id="ds-label">Base</div>
-    <span id="nuvem-ico" style="display:none;font-size:12px;line-height:1;order:-1">☁</span>
   </div>
 </header>
 
@@ -691,15 +689,7 @@ select.inp{cursor:pointer}
       <button class="btn btn-danger btn-full" onclick="clearImport()">🗑 Remover dados importados</button>
     </div>
     <div class="imp-clear-btn">
-      <button class="btn btn-full" style="background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-border)" onclick="resetTodosOsDados()">⚠️ Redefinir todos os dados</button>
-    </div>
-
-    <div class="imp-status-card" id="nuvem-card" style="display:none">
-      <div class="imp-status-title">Sincronização entre aparelhos</div>
-      <div class="imp-status-row">
-        <div class="imp-status-label" id="nuvem-status">Conectando…</div>
-        <button class="btn btn-ghost btn-sm" id="nuvem-conta">Entrar</button>
-      </div>
+      <button class="btn btn-full" style="background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-border)" onclick="resetTodosOsDados()">⚠️ Redefinir todos os dados locais</button>
     </div>
   </div>
 </div>
@@ -739,7 +729,7 @@ const CATALOG = {}
 ALL_ROWS.forEach(([sku,...a])=>{if(!LOOKUP[sku])LOOKUP[sku]=a.join('|');});
 
 function getRemoved()    { try{ return JSON.parse(localStorage.getItem('grloc_uiara_removed')||'[]'); }catch{return [];} }
-function saveRemoved(r)  { try{ localStorage.setItem('grloc_uiara_removed', JSON.stringify(r)); }catch{} window.aoMudar?.(); }
+function saveRemoved(r)  { try{ localStorage.setItem('grloc_uiara_removed', JSON.stringify(r)); }catch{} }
 function getLinhasAtuais(){
   const custom=getCustom(),imp=getImport()?.data||{},removed=new Set(getRemoved());
   const rows=[];
@@ -751,11 +741,9 @@ function getLinhasAtuais(){
 function getCustom()   { try{ return JSON.parse(localStorage.getItem('grloc_uiara_custom')||'{}'); }catch{return {};} }
 function getPendentes() { try{ return JSON.parse(localStorage.getItem('grloc_uiara_pend')||'[]'); }catch{return [];} }
 function getImport()    { try{ return JSON.parse(localStorage.getItem('grloc_uiara_import')||'null'); }catch{return null;} }
-function saveCustom(c)   { try{ localStorage.setItem('grloc_uiara_custom', JSON.stringify(c)); }catch{} window.aoMudar?.(); }
-function savePendentes(p){ try{ localStorage.setItem('grloc_uiara_pend',   JSON.stringify(p)); }catch{} window.aoMudar?.(); }
-function saveImport(d)   { try{ localStorage.setItem('grloc_uiara_import', JSON.stringify(d)); }catch{ toast('Memória do navegador cheia','err'); } window.aoMudar?.(); }
-// Aviso nas exclusões quando a ação vale para todos os aparelhos
-const emTodos=()=>window.nuvemLigada?.()?' em TODOS os aparelhos desta VD':'';
+function saveCustom(c)   { try{ localStorage.setItem('grloc_uiara_custom', JSON.stringify(c)); }catch{} }
+function savePendentes(p){ try{ localStorage.setItem('grloc_uiara_pend',   JSON.stringify(p)); }catch{} }
+function saveImport(d)   { try{ localStorage.setItem('grloc_uiara_import', JSON.stringify(d)); }catch{} }
 
 function fullLookup(sku) {
   if(getRemoved().includes(sku)) return null;
@@ -922,13 +910,13 @@ function renderRecent(){
     </div>`).join('');
 }
 document.getElementById('scan-inp').addEventListener('blur',()=>{
-  setTimeout(()=>{if(!document.querySelector('.modal-bg:not([hidden]),#login:not([hidden])'))document.getElementById('scan-inp').focus();},50);
+  setTimeout(()=>{if(!document.querySelector('.modal-bg:not([hidden])'))document.getElementById('scan-inp').focus();},50);
 });
 
 function addPendente(sku){
   const p=getPendentes();
   if(p.some(x=>x.sku===sku)){toast('Já está na fila','warn');return;}
-  p.unshift({sku,addedAt:new Date().toLocaleString('pt-BR'),t:Date.now()});
+  p.unshift({sku,addedAt:new Date().toLocaleString('pt-BR')});
   savePendentes(p); updatePendBadge();
   toast('SKU '+sku+' adicionado à fila','warn');
   const btn=document.getElementById('pend-btn-'+sku);
@@ -953,7 +941,7 @@ function renderPendentes(){
 }
 function removePendente(idx){const p=getPendentes();p.splice(idx,1);savePendentes(p);renderPendentes();updatePendBadge();}
 function limparPendentes(){
-  if(!confirm(`Limpar toda a lista de pendentes${emTodos()}?`))return;
+  if(!confirm('Limpar toda a lista de pendentes?'))return;
   savePendentes([]);renderPendentes();updatePendBadge();toast('Lista limpa','warn');
 }
 function updatePendBadge(){
@@ -1010,7 +998,7 @@ function startImport(file){
         const cancelar=()=>document.getElementById('imp-progress').classList.remove('visible');
         if(!count){cancelar();toast('Nenhum endereço encontrado na planilha. Nada foi alterado','err');return;}
         const manuais=Object.keys(getCustom()).length;
-        if((getImport()||manuais||getPendentes().length)&&!confirm(`A planilha "${file.name}" vai substituir todos os dados atuais${emTodos()}, inclusive ${manuais} endereço(s) feito(s) à mão e a fila de pendentes. Continuar?`)){cancelar();return;}
+        if((getImport()||manuais||getPendentes().length)&&!confirm(`A planilha "${file.name}" vai substituir todos os dados atuais, inclusive ${manuais} endereço(s) feito(s) à mão e a fila de pendentes. Continuar?`)){cancelar();return;}
         ['grloc_uiara_custom','grloc_uiara_pend','grloc_uiara_removed'].forEach(k=>localStorage.removeItem(k));
         saveImport({data:lookup,posicoes,importedAt:new Date().toLocaleString('pt-BR'),count,filename:file.name,totalRows});
         const vazias=getPosicoes().filter(r=>!r[0]).length;
@@ -1058,19 +1046,17 @@ function renderImportStatus(){
   if(customCount>0){customRow.style.display='flex';document.getElementById('imp-status-custom-val').textContent=customCount+' SKU(s)';}
   else customRow.style.display='none';
 }
-async function resetTodosOsDados(){
-  if(!confirm(`Isso vai apagar TODAS as edições, exclusões, pendentes e dados importados${emTodos()}. O app fica vazio. Continuar?`))return;
+function resetTodosOsDados(){
+  if(!confirm('Isso vai apagar TODAS as edições, exclusões, pendentes e dados importados. O app fica vazio. Continuar?'))return;
   localStorage.removeItem('grloc_uiara_removed');
   localStorage.removeItem('grloc_uiara_custom');
   localStorage.removeItem('grloc_uiara_pend');
   localStorage.removeItem('grloc_uiara_import');
-  await window.concluirEnvio?.();
   location.reload();
 }
 function clearImport(){
-  if(!confirm(`Remover os dados importados${emTodos()}?`))return;
+  if(!confirm('Remover os dados importados?'))return;
   localStorage.removeItem('grloc_uiara_import');
-  window.aoMudar?.();
   document.getElementById('imp-result').classList.remove('visible');
   document.getElementById('imp-warning').classList.remove('visible');
   renderImportStatus();updateHeaderDs();toast('Dados importados removidos','warn');
@@ -1227,209 +1213,6 @@ function toast(msg,type){
 }
 
 renderImportStatus(); updateHeaderDs(); updatePendBadge(); renderCons();
-</script>
-
-<div id="login" hidden style="position:fixed;inset:0;z-index:1000;background:rgba(10,22,44,.92);display:flex;align-items:center;justify-content:center;padding:18px">
-  <form id="login-form" style="width:100%;max-width:340px;background:#fff;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:12px;color:#1F2D42">
-    <div style="font-size:17px;font-weight:800">Entrar · <span id="login-vd"></span></div>
-    <div style="font-size:12.5px;line-height:1.5;color:#52647C">Com a senha da VD, os dados aparecem em todos os aparelhos.</div>
-    <input id="login-senha" type="password" autocomplete="current-password" placeholder="Senha da VD" style="padding:12px;border:1px solid #CBD5E1;border-radius:10px;font-size:15px">
-    <div id="login-erro" style="font-size:12px;font-weight:600;color:#B91C1C;display:none"></div>
-    <button class="btn btn-primary" id="login-ok" type="submit">Entrar</button>
-    <button class="btn btn-ghost btn-sm" id="login-pular" type="button">Usar só neste aparelho por enquanto</button>
-  </form>
-</div>
-<style>#login[hidden]{display:none!important}</style>
-
-<script type="module">
-// Sincronização entre aparelhos (só nas cópias de cada VD, onde GR_VD existe)
-const vd=window.GR_VD;
-if(vd) iniciarNuvem().catch(()=>mostrarStatus('Sincronização indisponível sem internet','#94A3B8'));
-
-function mostrarStatus(texto,cor){
-  const ico=document.getElementById('nuvem-ico');
-  document.getElementById('nuvem-card').style.display='block';
-  document.getElementById('nuvem-status').textContent=texto;
-  ico.style.display='inline'; ico.style.color=cor; ico.title=texto;
-  document.getElementById('ds-dot').style.display='none'; // a nuvem ocupa o lugar do ponto, sem alargar o cabeçalho
-}
-
-async function iniciarNuvem(){
-  const $=id=>document.getElementById(id);
-  const CDN='https://www.gstatic.com/firebasejs/12.6.0/';
-  const [App,Auth,Fs]=await Promise.all(['app','auth','firestore'].map(m=>import(CDN+'firebase-'+m+'.js')));
-  const app=App.initializeApp({
-    apiKey:'AIzaSyAX6tqlT8QrHh8b4LTbahbOPWXVwHoF5KA',
-    authDomain:'gr-logitrack-vds.firebaseapp.com',
-    projectId:'gr-logitrack-vds',
-    appId:'1:337091274808:web:78a3e65bacf9f8d30d9ecd'
-  },'gr-'+vd); // nome por VD: os cinco sites dividem o mesmo endereço github.io
-  const auth=Auth.getAuth(app);
-  let db;
-  try{db=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})});}
-  catch{db=Fs.getFirestore(app);}
-  const refs={planilha:Fs.doc(db,'vds',vd,'estado','planilha'),mudancas:Fs.doc(db,'vds',vd,'estado','mudancas')};
-  const CAMPOS={planilha:['p','d'],mudancas:['c','r','q']};
-
-  const planilhaLocal=()=>{
-    const imp=getImport();
-    if(!imp)return {imp:null,p:{},d:{}};
-    const {data,posicoes,...meta}=imp,p={};
-    for(const [v,s] of posicoes||[])p[v+'~'+s]=1;
-    return {imp:{...meta,temPosicoes:!!posicoes},p,d:{...data}};
-  };
-  const mudancasLocais=()=>{
-    const r={},q={};
-    getRemoved().forEach(s=>r[s]=1);
-    getPendentes().forEach(x=>q[x.sku]={a:x.addedAt,t:x.t||0});
-    return {c:getCustom(),r,q};
-  };
-  const local=nome=>nome==='planilha'?planilhaLocal():mudancasLocais();
-  const vazio=()=>({planilha:{imp:null,p:{},d:{}},mudancas:{c:{},r:{},q:{}}});
-  const normal=(nome,v)=>({...vazio()[nome],...v});
-
-  function gravar(nome,v){
-    if(nome==='mudancas'){
-      localStorage.setItem('grloc_uiara_custom',JSON.stringify(v.c));
-      localStorage.setItem('grloc_uiara_removed',JSON.stringify(Object.keys(v.r)));
-      localStorage.setItem('grloc_uiara_pend',JSON.stringify(Object.entries(v.q).sort((a,b)=>b[1].t-a[1].t).map(([sku,x])=>({sku,addedAt:x.a,t:x.t}))));
-      return;
-    }
-    if(!v.imp){localStorage.removeItem('grloc_uiara_import');return;}
-    const {temPosicoes,...meta}=v.imp,novo={...meta,data:v.d};
-    if(temPosicoes)novo.posicoes=Object.keys(v.p).map(k=>{const i=k.lastIndexOf('~');return [k.slice(0,i),k.slice(i+1)];});
-    localStorage.setItem('grloc_uiara_import',JSON.stringify(novo));
-  }
-
-  const idImp=m=>m?[m.importedAt,m.filename,m.count].join('|'):'';
-  function diferenca(novo,antigo){
-    const out={};
-    for(const k in novo)if(JSON.stringify(novo[k])!==JSON.stringify(antigo[k]))out[k]=novo[k];
-    for(const k in antigo)if(!(k in novo))out[k]=Fs.deleteField();
-    return out;
-  }
-  function mudou(nome,a,b){
-    if(nome==='planilha'&&idImp(a.imp)!==idImp(b.imp))return true;
-    return CAMPOS[nome].some(c=>Object.keys(diferenca(a[c],b[c])).length);
-  }
-
-  // base = último estado que já está na nuvem; o que diferir dela ainda precisa subir
-  let base=null,parar=[],agendado=false;
-  try{base=JSON.parse(localStorage.getItem('grloc_uiara_sync'));}catch{}
-  const guardarBase=b=>{base=b;try{b?localStorage.setItem('grloc_uiara_sync',JSON.stringify(b)):localStorage.removeItem('grloc_uiara_sync');}catch{localStorage.removeItem('grloc_uiara_sync');}};
-
-  function enviar(){
-    agendado=false;
-    if(!base||!auth.currentUser)return;
-    const agora={planilha:planilhaLocal(),mudancas:mudancasLocais()};
-    const lote=Fs.writeBatch(db);
-    let n=0;
-    if(idImp(agora.planilha.imp)!==idImp(base.planilha.imp)){
-      // planilha nova (ou removida): substitui tudo
-      lote.set(refs.planilha,agora.planilha); lote.set(refs.mudancas,agora.mudancas); n=2;
-    }else{
-      for(const nome in refs){
-        const parte={};
-        for(const c of CAMPOS[nome]){const dif=diferenca(agora[nome][c],base[nome][c]||{});if(Object.keys(dif).length)parte[c]=dif;}
-        if(Object.keys(parte).length){lote.set(refs[nome],parte,{merge:true});n++;}
-      }
-    }
-    if(!n)return;
-    guardarBase(agora);
-    lote.commit().catch(()=>toast('Não foi possível salvar na nuvem','err'));
-  }
-  window.aoMudar=()=>{if(!agendado){agendado=true;queueMicrotask(enviar);}};
-  window.nuvemLigada=()=>!!auth.currentUser;
-  window.concluirEnvio=async()=>{
-    enviar();
-    if(auth.currentUser)await Promise.race([Fs.waitForPendingWrites(db),new Promise(r=>setTimeout(r,3000))]);
-  };
-
-  function redesenhar(){
-    renderImportStatus(); updateHeaderDs(); updatePendBadge();
-    if($('v-consultar').classList.contains('active'))renderCons();
-    if($('v-pendentes').classList.contains('active'))renderPendentes();
-  }
-  const situacao={};
-  function atualizarStatus(){
-    const m=Object.values(situacao);
-    if(!navigator.onLine)mostrarStatus('Sem internet: envia quando a conexão voltar','#F59E0B');
-    else if(m.some(x=>x.hasPendingWrites))mostrarStatus('Enviando…','#F59E0B');
-    else if(m.some(x=>x.fromCache))mostrarStatus('Conectando…','#94A3B8');
-    else mostrarStatus('Sincronizado · '+vd.toUpperCase(),'#39C69A');
-  }
-  addEventListener('online',atualizarStatus); addEventListener('offline',atualizarStatus);
-
-  function escutar(){
-    parar=Object.keys(refs).map(nome=>Fs.onSnapshot(refs[nome],{includeMetadataChanges:true},snap=>{
-      situacao[nome]=snap.metadata; atualizarStatus();
-      if(!snap.exists()||!base)return;
-      const remoto=normal(nome,snap.data());
-      guardarBase({...base,[nome]:remoto});
-      if(mudou(nome,local(nome),remoto)){gravar(nome,remoto);redesenhar();}
-    },()=>mostrarStatus('Sem permissão para acessar a nuvem','#EF4444')));
-  }
-
-  async function conectar(){
-    parar.forEach(f=>f()); parar=[];
-    if(base){enviar();escutar();return;}
-    mostrarStatus('Conectando…','#94A3B8');
-    let docs;
-    try{docs=await Promise.all(Object.values(refs).map(r=>Fs.getDocFromServer(r)));}
-    catch(e){
-      if(e.code==='permission-denied')return mostrarStatus('Sem permissão para acessar a nuvem','#EF4444');
-      mostrarStatus('Sem internet: tentando novamente…','#F59E0B');
-      setTimeout(()=>{if(auth.currentUser&&!base)conectar();},5000);
-      return;
-    }
-    if(docs.every(d=>!d.exists())){
-      // primeiro aparelho desta VD: sobe o que já está nele
-      guardarBase(vazio()); enviar();
-    }else{
-      const tinha=getImport()||Object.keys(getCustom()).length;
-      const novo=vazio();
-      Object.keys(refs).forEach((nome,i)=>{if(docs[i].exists())novo[nome]=normal(nome,docs[i].data());gravar(nome,novo[nome]);});
-      guardarBase(novo); redesenhar();
-      if(tinha)toast('Dados da nuvem carregados neste aparelho','ok');
-    }
-    escutar();
-  }
-
-  let pulou=false;
-  const mostrarLogin=()=>{$('login').hidden=false;$('login-erro').style.display='none';setTimeout(()=>$('login-senha').focus(),100);};
-  $('login-vd').textContent='VD '+(document.querySelector('.hdr-sub')?.textContent.replace(/^VD /,'')||vd.toUpperCase());
-  $('login-pular').onclick=()=>{pulou=true;$('login').hidden=true;};
-  $('nuvem-conta').onclick=()=>{
-    if(!auth.currentUser)return mostrarLogin();
-    if(confirm('Sair desta conta neste aparelho? Os dados continuam aqui, mas param de sincronizar.'))Auth.signOut(auth);
-  };
-  $('login-form').onsubmit=async e=>{
-    e.preventDefault();
-    const erro=$('login-erro'),btn=$('login-ok');
-    erro.style.display='none'; btn.disabled=true; btn.textContent='Entrando…';
-    try{
-      await Auth.signInWithEmailAndPassword(auth,vd+'@grlogitrack.example.com',$('login-senha').value);
-      $('login-senha').value='';
-    }catch(err){
-      const msg={'auth/invalid-credential':'Senha incorreta ou conta da VD ainda não criada.',
-        'auth/missing-password':'Digite a senha.',
-        'auth/too-many-requests':'Muitas tentativas. Aguarde alguns minutos.',
-        'auth/network-request-failed':'Sem internet. Tente de novo.',
-        'auth/operation-not-allowed':'O login ainda não foi ativado no Firebase.'}[err.code];
-      erro.textContent=msg||'Não foi possível entrar ('+err.code+').'; erro.style.display='block';
-    }
-    btn.disabled=false; btn.textContent='Entrar';
-  };
-
-  Auth.onAuthStateChanged(auth,user=>{
-    $('nuvem-conta').textContent=user?'Sair':'Entrar';
-    if(user){$('login').hidden=true;conectar();return;}
-    parar.forEach(f=>f()); parar=[];
-    guardarBase(null); // sem login, ao entrar de novo valem os dados da nuvem
-    mostrarStatus('Só neste aparelho: entre para sincronizar','#94A3B8');
-    if(!pulou)mostrarLogin();
-  });
-}
 </script>
 
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
