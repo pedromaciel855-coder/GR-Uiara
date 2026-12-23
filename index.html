@@ -1215,5 +1215,285 @@ function toast(msg,type){
 renderImportStatus(); updateHeaderDs(); updatePendBadge(); renderCons();
 </script>
 
+<!-- gr-wms:inicio (camada visual; a lógica do sistema fica acima) -->
+<style id="gr-wms">
+:root{
+  --navy:#14263F;--bg:#F3F5F8;--surf:#FFFFFF;--surf2:#F6F8FB;--surf3:#E9EEF5;
+  --border:#E3E8EF;--border2:#D3DBE6;--fg:#14263F;--fg2:#5B6B82;--fg3:#8C9AAE;
+  --accent:#2463A6;--accent-bg:#EDF3FA;--accent-border:#BFD3EA;
+  --ok:#15966A;--ok-bg:#E9F6F1;--warn:#B9741A;--warn-bg:#FDF4E6;--warn-border:#F0D3A4;--alert:#E49A32;
+  --import:#2463A6;--import-bg:#EDF3FA;--import-border:#BFD3EA;
+  --rua-color:#2463A6;--rack-color:#14263F;--linha-color:#15966A;--col-color:#B9741A;
+  --sombra:0 1px 2px rgba(20,38,63,.05),0 4px 14px rgba(20,38,63,.04);
+  --side:236px;
+}
+body{display:grid;grid-template-columns:var(--side) minmax(0,1fr);grid-template-rows:64px minmax(0,1fr);
+  grid-template-areas:"side top" "side main";background:var(--bg);font-family:Inter,system-ui,sans-serif}
+
+/* sidebar */
+body .hdr{grid-area:side;flex-direction:column;align-items:stretch;flex-wrap:nowrap;height:auto;min-height:0;padding:18px 12px 14px;
+  background:var(--navy);border:0;box-shadow:none;overflow-y:auto}
+body .hdr-mark{width:40px;height:40px;min-width:40px;margin:0 8px}
+.wms-brand{display:flex;align-items:center;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.1)}
+body .hdr-info{margin-left:2px}
+body .hdr-name{font-size:15px}
+body .hdr-sub{font-size:10px;color:#8FB4DC;letter-spacing:.08em}
+body .nav-tabs{order:0;flex:1 0 auto;flex-direction:column;align-items:stretch;width:auto;height:auto;margin:14px 0;padding:0;border:0;gap:2px;overflow:visible}
+body .nav-tab{position:relative;justify-content:flex-start;gap:11px;height:40px;margin:0;padding:0 12px;border-radius:8px;
+  color:#B4C3D8;font-size:13px;font-weight:500;box-shadow:none;border:0;transition:background .15s,color .15s}
+body .nav-tab:hover{background:rgba(255,255,255,.07);color:#fff}
+body .nav-tab.active{background:var(--accent);color:#fff;font-weight:600;box-shadow:none}
+body .nav-tab svg{width:17px;height:17px;opacity:.9}
+body .tab-badge{position:absolute;top:11px;right:10px;background:var(--alert);color:var(--navy)}
+.wms-grupo{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#6F84A3;padding:16px 12px 6px}
+body .hdr-ds{margin:0;padding:12px 8px 0;border-top:1px solid rgba(255,255,255,.1);gap:9px}
+body .ds-label{max-width:none;font-size:11.5px}
+
+/* cabeçalho */
+.wms-top{grid-area:top;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 28px;background:var(--surf);border-bottom:1px solid var(--border)}
+.wms-top h1{font-size:16px;font-weight:700;letter-spacing:-.02em;color:var(--navy);white-space:nowrap}
+.wms-top p{font-size:12px;color:var(--fg2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wms-top>div:first-child{min-width:0}
+.wms-unidade{display:flex;align-items:center;gap:8px;flex-shrink:0;font-size:12px;font-weight:700;color:var(--navy);border:1px solid var(--border2);border-radius:8px;padding:7px 12px}
+.wms-unidade i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.main{grid-area:main;min-height:0;background:var(--bg)}
+body .loc-wrap:before,body .loc-wrap:after,body .cons-wrap:before,body .cons-wrap:after,
+body .pend-wrap:before,body .pend-wrap:after,body .imp-wrap:before,body .imp-wrap:after{content:none}
+body .view.active{animation:wmsIn .18s ease}
+@keyframes wmsIn{from{opacity:0}to{opacity:1}}
+
+/* visão geral */
+.wms-geral{width:100%;max-width:1200px;margin:0 auto;padding:28px;overflow-y:auto}
+.wms-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.wms-card{background:var(--surf);border:1px solid var(--border);border-radius:12px;box-shadow:var(--sombra);padding:18px}
+.wms-card .lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2)}
+.wms-card .val{font-size:32px;font-weight:700;letter-spacing:-.03em;margin:8px 0 2px;color:var(--navy);font-variant-numeric:tabular-nums}
+.wms-card .sub{font-size:11.5px;color:var(--fg3)}
+.wms-card.c-ok{border-top:3px solid var(--ok)}
+.wms-card.c-warn{border-top:3px solid var(--alert)}
+.wms-card.c-az{border-top:3px solid var(--accent)}
+.wms-card.c-navy{border-top:3px solid var(--navy)}
+.wms-linha{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+.wms-barra{height:10px;border-radius:9px;background:var(--surf3);overflow:hidden;margin:14px 0 8px}
+.wms-barra b{display:block;height:100%;background:var(--ok);transition:width .4s}
+.wms-acoes{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+
+/* localizar */
+body .loc-wrap{max-width:900px;margin:0 auto;padding:26px 28px}
+body .scan-box{border:1px solid var(--border);border-radius:14px;box-shadow:var(--sombra);padding:22px 24px}
+body .scan-inp{font-size:26px;padding:20px 54px 20px 20px;border-width:2px;background:var(--surf)}
+body .scan-inp:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(36,99,166,.14)}
+body .result-empty{border:1px dashed var(--border2);box-shadow:none;padding:36px 20px}
+body .result-found{border:1px solid var(--border);border-top:5px solid var(--ok);box-shadow:var(--sombra)}
+body .result-found .result-header{background:var(--ok-bg);border-bottom:1px solid var(--border)}
+body .result-found .result-sku{color:var(--navy);font-size:17px}
+body .addr-val{font-size:40px}
+body .addr-block{padding:22px 14px}
+body .full-addr{font-size:14px;padding:14px 20px}
+body .result-notfound{border:1px solid var(--warn-border);border-top:5px solid var(--alert);box-shadow:var(--sombra)}
+body .nf-t{color:var(--warn);font-size:17px}
+body .nf-btn:hover{background:var(--surf2)}
+body .hist-item{border-radius:10px;padding:12px 16px}
+
+/* consultas e pendências */
+body .cons-wrap,body .pend-wrap{max-width:1400px;margin:0 auto;padding:22px 28px}
+body .cons-bar{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 0 12px;box-shadow:var(--sombra)}
+body .tbl-wrap{min-height:0;border:1px solid var(--border);border-radius:12px;box-shadow:var(--sombra)}
+body .tbl thead th{position:sticky;top:0;z-index:1;background:var(--surf2);padding:13px 16px}
+body .tbl td{padding:13px 16px}
+body #tbody-cons tr[data-end]:not([data-sku]) td:first-child{color:var(--ok)!important}
+.wms-pag{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding-top:10px;font-size:12px;color:var(--fg2);flex-shrink:0}
+.wms-pag button:disabled{opacity:.4;cursor:default}
+body #pend-list{overflow-y:auto;min-height:0}
+body .pend-item{border:1px solid var(--border);border-left:4px solid var(--alert);border-radius:10px}
+
+/* importação */
+body .imp-wrap{max-width:900px;margin:0 auto;padding:26px 28px}
+body .imp-wrap>*{flex-shrink:0}
+body .imp-status-card,body .imp-progress,body .imp-result{border:1px solid var(--border);box-shadow:var(--sombra)}
+body .imp-result{border-top:4px solid var(--ok)}
+body .imp-result-t,body .imp-stat-val{color:var(--ok)}
+body .drop-zone{background:var(--surf);border:2px dashed var(--accent-border);padding:42px 24px}
+body .imp-prog-bar{background:var(--accent)}
+
+/* botões, modal, avisos */
+body .btn{border-radius:8px;min-height:36px;transition:background .15s,color .15s,border-color .15s}
+body .btn-sm{min-height:32px}
+body .btn:focus-visible,body .nav-tab:focus-visible{outline:2px solid var(--alert);outline-offset:2px}
+body .modal{border-radius:14px;animation:wmsSobe .18s ease}
+@keyframes wmsSobe{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+body .tok{background:var(--surf);border-color:var(--ok);color:var(--ok)}
+
+/* ícones no lugar dos emojis */
+.btn,.btn-edit{font-variant-emoji:emoji}
+.result-empty-ico,.pend-empty-ico,.dz-ico,.nf-ico,.nf-btn-ico,.imp-result-ico{font-size:0!important;opacity:1!important}
+.result-empty-ico:before,.pend-empty-ico:before,.dz-ico:before,.nf-ico:before,.nf-btn-ico:before,.imp-result-ico:before{
+  content:"";display:inline-block;width:36px;height:36px;background:var(--accent);
+  -webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.result-empty-ico{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 8v8M11 8v8M14 8v8M17 8v8'/%3E%3C/svg%3E")}
+.pend-empty-ico,.imp-result-ico{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E")}
+.pend-empty-ico:before,.imp-result-ico:before{background:var(--ok)}
+.dz-ico{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3'/%3E%3C/svg%3E")}
+.nf-ico{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 21h20L12 3zM12 10v5M12 18h.01'/%3E%3C/svg%3E")}
+.nf-ico:before{background:var(--alert)!important}
+.nf-btn-ico{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z'/%3E%3Ccircle cx='12' cy='10' r='2.5'/%3E%3C/svg%3E")}
+.warn-btn .nf-btn-ico{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 3'/%3E%3C/svg%3E")}
+.nf-btn-ico:before{width:22px!important;height:22px!important}
+
+@media(max-width:1100px){
+  .wms-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wms-linha{grid-template-columns:1fr}
+  body .tbl{min-width:0}
+  body .tbl thead th,body .tbl td{padding:11px 8px}
+  body{--side:72px}
+  body .hdr{padding:14px 8px}
+  .wms-brand{justify-content:center}
+  body .hdr-mark{margin:0}
+  body .hdr-info,body .tab-txt,.wms-grupo,body .ds-label{display:none}
+  .wms-grupo+button{margin-top:14px}
+  body .nav-tab{justify-content:center;padding:0;height:46px}
+  body .nav-tab svg{width:20px;height:20px}
+  body .tab-badge{top:4px;right:6px}
+  body .hdr-ds{justify-content:center;padding:12px 0 0}
+}
+@media(max-width:600px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) auto;grid-template-areas:"top" "main" "side"}
+  body .hdr{flex-direction:row;padding:6px 4px;overflow:visible;border-top:1px solid rgba(255,255,255,.1)}
+  .wms-brand,body .hdr-ds,.wms-grupo,#wms-novo,#wms-ender,.wms-top p{display:none}
+  body .nav-tabs{flex:1;flex-direction:row;margin:0;gap:2px}
+  body .nav-tab{flex:1;min-width:0;height:54px;margin:0;padding:0;flex-direction:column;justify-content:center;gap:4px}
+  body .nav-tab svg{width:21px;height:21px}
+  .nav-tab[data-curto]:after{content:attr(data-curto);font-size:10.5px;font-weight:600;line-height:1}
+  body .tab-badge{top:3px;right:calc(50% - 22px)}
+  body .toast-wrap{bottom:78px}
+  .wms-top{padding:0 14px}
+  .wms-geral,body .loc-wrap,body .imp-wrap,body .cons-wrap,body .pend-wrap{padding:14px 12px}
+  body .addr-val{font-size:26px}
+  body .scan-inp{font-size:19px;padding:14px 46px 14px 14px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script id="gr-wms-js">
+(function(){
+  const $=id=>document.getElementById(id);
+  const n=v=>v.toLocaleString('pt-BR');
+  const TITULOS={
+    geral:['Visão geral','Indicadores da base de endereçamento desta unidade'],
+    localizar:['Localizar produtos','Bipe ou digite o código para ver o endereço físico'],
+    consultar:['Consultar estoque','Posições ocupadas e vazias por rua'],
+    pendentes:['Pendências de alocação','SKUs que ainda precisam de endereço'],
+    importar:['Importação de planilhas','Atualize a base a partir da planilha operacional']
+  };
+  const svg=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const botao=(id,icone,texto,acao)=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='nav-tab';b.id=id;b.title=texto;
+    b.innerHTML=svg(icone)+`<span class="tab-txt">${texto}</span>`;
+    b.onclick=acao;return b;
+  };
+
+  // barra lateral
+  const hdr=document.querySelector('.hdr'),nav=hdr.querySelector('.nav-tabs');
+  const marca=document.createElement('div');marca.className='wms-brand';
+  marca.append(hdr.querySelector('.hdr-mark'),hdr.querySelector('.hdr-info'));
+  hdr.prepend(marca);
+  [['localizar','Localizar produtos'],['consultar','Consultar estoque'],['pendentes','Pendências'],['importar','Importação']].forEach(([v,t])=>{
+    const b=$('tab-'+v);b.title=t;b.querySelector('.tab-txt').textContent=t;
+  });
+  nav.prepend(botao('tab-geral','<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>','Visão geral',()=>setView('geral')));
+  const grupo=document.createElement('div');grupo.className='wms-grupo';grupo.textContent='Cadastro';
+  nav.append(grupo,
+    botao('wms-novo','<path d="M12 5v14M5 12h14"/>','Novo SKU',()=>openAddAddr('')),
+    botao('wms-ender','<path d="M3 21V8l9-5 9 5v13M7 21v-8h10v8M7 17h10"/>','Endereçamento',()=>{
+      $('cons-sit').value='vazio';setView('consultar');
+      $('tab-consultar').classList.remove('active');$('wms-ender').classList.add('active');
+    }));
+  $('tab-consultar').addEventListener('click',()=>{$('cons-sit').value='';renderCons();});
+
+  Object.entries({geral:'Geral',localizar:'Localizar',consultar:'Estoque',pendentes:'Pendências',importar:'Importar'}).forEach(([v,t])=>$('tab-'+v).dataset.curto=t);
+
+  // cabeçalho
+  const topo=document.createElement('div');topo.className='wms-top';
+  topo.innerHTML='<div><h1 id="wms-titulo"></h1><p id="wms-desc"></p></div><div class="wms-unidade"><i></i><span></span></div>';
+  topo.querySelector('.wms-unidade span').textContent=hdr.querySelector('.hdr-sub').textContent.replace('VD ','VD · ');
+  document.body.insertBefore(topo,document.querySelector('.main'));
+
+  // visão geral
+  const geral=document.createElement('div');geral.className='view';geral.id='v-geral';
+  geral.innerHTML=`<div class="wms-geral">
+    <div class="wms-kpis">
+      <div class="wms-card c-navy"><div class="lbl">Total de SKUs</div><div class="val" id="k-total"></div><div class="sub">Endereçados e pendentes</div></div>
+      <div class="wms-card c-ok"><div class="lbl">SKUs endereçados</div><div class="val" id="k-end"></div><div class="sub">Com posição definida</div></div>
+      <div class="wms-card c-warn"><div class="lbl">SKUs pendentes</div><div class="val" id="k-pend"></div><div class="sub">Na fila de alocação</div></div>
+      <div class="wms-card c-az"><div class="lbl">Consultas realizadas</div><div class="val" id="k-cons"></div><div class="sub">Desde que o sistema foi aberto</div></div>
+    </div>
+    <div class="wms-linha">
+      <div class="wms-card"><div class="lbl">Cobertura de endereçamento</div><div class="val" id="k-pct"></div>
+        <div class="wms-barra"><b id="k-barra"></b></div><div class="sub" id="k-fonte"></div></div>
+      <div class="wms-card"><div class="lbl">Ações rápidas</div><div class="wms-acoes">
+        <button class="btn btn-primary" data-v="localizar">Localizar produto</button>
+        <button class="btn btn-ghost" data-v="consultar">Consultar estoque</button>
+        <button class="btn btn-ghost" data-v="importar">Importar planilha</button></div></div>
+    </div></div>`;
+  document.querySelector('.main').prepend(geral);
+  geral.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+
+  let consultas=0,interno=false,ultima=['',0];
+  function atualizarGeral(){
+    const end=new Set(getLinhasAtuais().map(r=>r[0]));
+    const pend=getPendentes().map(p=>p.sku).filter(s=>!end.has(s));
+    const total=end.size+pend.length,pct=total?Math.floor(end.size/total*100):0,imp=getImport();
+    $('k-total').textContent=n(total);$('k-end').textContent=n(end.size);
+    $('k-pend').textContent=n(getPendentes().length);$('k-cons').textContent=n(consultas);
+    $('k-pct').textContent=total?pct+'%':'—';$('k-barra').style.width=pct+'%';
+    $('k-fonte').textContent=imp?`Planilha ${imp.filename||''} importada em ${imp.importedAt||'—'}`:'Nenhuma planilha importada';
+  }
+
+  // envolve funções existentes sem mudar o que elas fazem
+  const verView=window.setView;
+  window.setView=function(v){
+    verView(v);
+    $('wms-ender').classList.remove('active');
+    $('wms-titulo').textContent=TITULOS[v][0];$('wms-desc').textContent=TITULOS[v][1];
+    if(v==='geral')atualizarGeral();
+  };
+  const buscar=window.doLookup;
+  window.doLookup=function(sku){
+    if(sku&&!interno){
+      const agora=Date.now(),chave=normalizeBarcode(sku);
+      if(chave!==ultima[0]||agora-ultima[1]>800)consultas++;
+      ultima=[chave,agora];
+    }
+    return buscar.apply(this,arguments);
+  };
+  ['salvarEndereco','excluirSku'].forEach(nome=>{
+    const f=window[nome];
+    window[nome]=function(){interno=true;try{return f.apply(this,arguments);}finally{interno=false;atualizarGeral();}};
+  });
+
+  // paginação da consulta (só esconde linhas já renderizadas)
+  const POR_PAG=50,tbody=$('tbody-cons');let pag=0;
+  const barra=document.createElement('div');barra.className='wms-pag';
+  barra.innerHTML='<span></span><button class="btn btn-ghost btn-sm">Anterior</button><button class="btn btn-ghost btn-sm">Próxima</button>';
+  document.querySelector('#v-consultar .tbl-wrap').after(barra);
+  const [info,ant,prox]=barra.children;
+  function paginar(){
+    const linhas=[...tbody.rows],paginas=Math.max(1,Math.ceil(linhas.length/POR_PAG));
+    pag=Math.min(Math.max(pag,0),paginas-1);
+    linhas.forEach((tr,i)=>tr.style.display=i>=pag*POR_PAG&&i<(pag+1)*POR_PAG?'':'none');
+    barra.style.display=linhas.length>POR_PAG?'flex':'none';
+    info.textContent=`Página ${pag+1} de ${paginas} · ${n(linhas.length)} linhas`;
+    ant.disabled=pag===0;prox.disabled=pag>=paginas-1;
+  }
+  const irPara=d=>{pag+=d;paginar();document.querySelector('#v-consultar .tbl-wrap').scrollTop=0;};
+  ant.onclick=()=>irPara(-1);prox.onclick=()=>irPara(1);
+  new MutationObserver(paginar).observe(tbody,{childList:true});
+  ['cons-busca','cons-sit','cons-rua'].forEach(id=>$(id).addEventListener(id==='cons-busca'?'input':'change',()=>{pag=0;}));
+  paginar();
+
+  setView('localizar');
+})();
+</script>
+<!-- gr-wms:fim -->
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body></html>
